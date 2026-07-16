@@ -1,17 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { requireSession } from "@/lib/auth/session";
 import { deleteLesson, getLesson, updateLessonBlocks } from "@/lib/lessons";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// Geen auth: dit is een lokaal, single-user gereedschap (zie BOUWPLAN).
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: { id: string } },
 ): Promise<NextResponse> {
-  const session = await requireSession();
-  const lesson = getLesson(params.id, session.user.id);
+  const lesson = getLesson(params.id);
   if (!lesson) {
     return NextResponse.json({ error: "Les niet gevonden" }, { status: 404 });
   }
@@ -47,7 +47,6 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: { id: string } },
 ): Promise<NextResponse> {
-  const session = await requireSession();
   let body: unknown;
   try {
     body = await req.json();
@@ -60,7 +59,7 @@ export async function PATCH(
     return NextResponse.json({ error: "Ongeldige invoer" }, { status: 400 });
   }
 
-  const result = updateLessonBlocks(params.id, session.user.id, parsed.data.blocks);
+  const result = updateLessonBlocks(params.id, parsed.data.blocks);
   if (!result.ok) {
     return NextResponse.json({ error: result.error }, { status: 404 });
   }
@@ -71,8 +70,7 @@ export async function DELETE(
   _req: NextRequest,
   { params }: { params: { id: string } },
 ): Promise<NextResponse> {
-  const session = await requireSession();
-  const result = deleteLesson(params.id, session.user.id);
+  const result = deleteLesson(params.id);
   if (!result.ok) {
     return NextResponse.json({ error: "Les niet gevonden" }, { status: 404 });
   }

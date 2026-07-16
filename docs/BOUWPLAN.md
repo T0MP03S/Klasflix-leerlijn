@@ -46,7 +46,7 @@ nog **wat** er moet gebeuren, **hoe je controleert dat het klopt**, en
 
 ### Stappen
 
-- [ ] **0.1** `git init` in de projectmap, en maak `.gitignore` met exact:
+- [x] **0.1** `git init` in de projectmap, en maak `.gitignore` met exact:
 
 ```
 node_modules/
@@ -57,7 +57,7 @@ data/
 *.log
 ```
 
-- [ ] **0.2** Maak `package.json` met exact deze inhoud:
+- [x] **0.2** Maak `package.json` met exact deze inhoud:
 
 ```json
 {
@@ -101,8 +101,8 @@ data/
 }
 ```
 
-- [ ] **0.3** `npm install`.
-- [ ] **0.4** Maak `next.config.mjs` met exact:
+- [x] **0.3** `npm install`.
+- [x] **0.4** Maak `next.config.mjs` met exact:
 
 ```js
 /** @type {import('next').NextConfig} */
@@ -125,15 +125,15 @@ const nextConfig = {
 export default nextConfig;
 ```
 
-- [ ] **0.5** Maak `app/layout.tsx`. Kijk daarvoor (alleen lezen, G1) naar
+- [x] **0.5** Maak `app/layout.tsx`. Kijk daarvoor (alleen lezen, G1) naar
   `../Schooltv-search/app/layout.tsx` en neem de font-setup en de
   `<html lang="nl">`/body-structuur over, maar **zonder** Klasflix-specifieke
   wrappers (AuthProvider, analytics, e.d.). Importeer `./globals.css`
   (bestaat al). Zet als metadata-titel "Klasflix Leerlijn".
-- [ ] **0.6** Maak `app/page.tsx` als tijdelijke placeholder: een pagina met
+- [x] **0.6** Maak `app/page.tsx` als tijdelijke placeholder: een pagina met
   de tekst "Klasflix Leerlijn — in aanbouw" in de bestaande huisstijl
   (achtergrond `bg-surface`, tekst met bestaande tailwind-klassen).
-- [ ] **0.7** Maak `.env` (NIET committen, G7):
+- [x] **0.7** Maak `.env` (NIET committen, G7):
 
 ```
 GEMINI_API_KEY=<waarde overnemen uit ../Schooltv-search/.env>
@@ -142,7 +142,7 @@ SCHOOLTV_DB_PATH=../Schooltv-search/data/schooltv.db
 LEERLIJN_DB_PATH=./data/leerlijn.db
 ```
 
-- [ ] **0.8** Verwijder deze gekopieerde bestanden — ze horen bij
+- [x] **0.8** Verwijder deze gekopieerde bestanden — ze horen bij
   Klasflix-functionaliteit (login, mail, credits) die dit project bewust
   niet heeft, en ze breken anders de typecheck:
   - `lib/app-db.ts` (versterkt G3: er kan dan geen code naar app.db wijzen)
@@ -152,12 +152,12 @@ LEERLIJN_DB_PATH=./data/leerlijn.db
 
 ### STOP-CHECK Fase 0
 
-- [ ] `npm run dev` start zonder fouten; http://localhost:3001 toont de
+- [x] `npm run dev` start zonder fouten; http://localhost:3001 toont de
   placeholder. (`npx tsc --noEmit` mag hier nog rood zijn door de nog niet
   gerefactorde lib-bestanden — dat is Fase 1-werk. Alleen `app/` moet al
   schoon zijn.)
-- [ ] `git status` toont geen `.env` en geen `data/`.
-- [ ] Commit: `chore: projectskelet (Next 14, tailwind, huisstijl-basis)`
+- [x] `git status` toont geen `.env` en geen `data/`.
+- [x] Commit: `chore: projectskelet (Next 14, tailwind, huisstijl-basis)`
 
 ---
 
@@ -165,7 +165,7 @@ LEERLIJN_DB_PATH=./data/leerlijn.db
 
 ### Stappen
 
-- [ ] **1.1** Vervang de volledige inhoud van `lib/db.ts` door exact:
+- [x] **1.1** Vervang de volledige inhoud van `lib/db.ts` door exact:
 
 ```ts
 import Database from "better-sqlite3";
@@ -191,7 +191,7 @@ export function getDb(): Database.Database {
 }
 ```
 
-- [ ] **1.2** Maak `lib/leerlijn-db.ts`. Neem het migratie-mechanisme
+- [x] **1.2** Maak `lib/leerlijn-db.ts`. Neem het migratie-mechanisme
   (`_migrations`-tabel, `applyPendingMigrations`, `Migration`-type,
   singleton-`getAppDb`-patroon) **1-op-1** over uit
   `../Schooltv-search/lib/app-db.ts` (alleen lezen, G1), hernoem naar
@@ -269,7 +269,7 @@ CREATE TABLE IF NOT EXISTS dag_overrides (
 CREATE UNIQUE INDEX IF NOT EXISTS idx_override_uniek ON dag_overrides(klas_id, datum, slot_id);
 ```
 
-- [ ] **1.3** Refactor `lib/worksheets.ts` (alleen dit, niets extra's):
+- [x] **1.3** Refactor `lib/worksheets.ts` (alleen dit, niets extra's):
   1. Verwijder de imports van `@/lib/app-db`, `@/lib/auth/limits`,
      `@/lib/auth/user`, `@/lib/worksheet-credits`, `@/lib/worksheet-trial`.
   2. Vervang elke `getAppDb()` door `getLeerlijnDb()` (import uit
@@ -280,16 +280,16 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_override_uniek ON dag_overrides(klas_id, d
      (`getWorksheet(id)`, `listWorksheets()`, `updateWorksheet(id,
      questions)`, `deleteWorksheet(id)`), en haal `userId` uit het
      `Worksheet`-type.
-- [ ] **1.4** Refactor `lib/lessons.ts` op dezelfde manier: opslag via
+- [x] **1.4** Refactor `lib/lessons.ts` op dezelfde manier: opslag via
   `getLeerlijnDb()`, geen `userId`/`plan`/`canExport`, en voeg het veld
   `thema: string | null` toe aan het `Lesson`-type + `createLesson` +
   `mapRow` (kolom bestaat al in het schema van 1.2). `generateLesson()`
   krijgt `thema` als optionele input en geeft die door aan `createLesson`.
-- [ ] **1.5** Refactor `app/api/lessons/route.ts` en
+- [x] **1.5** Refactor `app/api/lessons/route.ts` en
   `app/api/lessons/[id]/route.ts`: verwijder `requireSession`-aanroepen en
   de auth-imports (er is geen login; dit is een lokale single-user-app),
   en pas de aanroepen aan op de nieuwe functie-signaturen uit 1.3/1.4.
-- [ ] **1.6** Maak `lib/videos.ts` met simpele, read-only queries op
+- [x] **1.6** Maak `lib/videos.ts` met simpele, read-only queries op
   schooltv.db (géén AI-zoekfunctie):
   - `getVideosVoor(leergebied: string, groep: string, limit?: number)` —
     items die een `tags`-rij hebben met `kind='leergebied'` en die waarde,
@@ -303,7 +303,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_override_uniek ON dag_overrides(klas_id, d
     `SearchItem`-type uit `lib/types.ts` (vul ongebruikte velden met lege
     defaults) — dan werkt de gekopieerde `InteractiveLessonPlayer` er
     direct mee.
-- [ ] **1.7** Maak `scripts/smoke-fase1.ts` dat achtereenvolgens: een klas
+- [x] **1.7** Maak `scripts/smoke-fase1.ts` dat achtereenvolgens: een klas
   aanmaakt, een dummy-les insert + leest + verwijdert, en
   `getVideosVoor("Mens en natuur", "Groep 5", 5)` draait en de titels logt.
   Draai met `npx tsx --env-file=.env scripts/smoke-fase1.ts`.
@@ -313,10 +313,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_override_uniek ON dag_overrides(klas_id, d
 
 ### STOP-CHECK Fase 1
 
-- [ ] `npx tsc --noEmit` volledig groen.
-- [ ] Smoke-script draait foutloos en toont ≥1 echte videotitel.
-- [ ] `data/leerlijn.db` is aangemaakt; `grep -ri "app.db\|app-db" lib/ app/ components/` geeft 0 treffers.
-- [ ] Commit: `feat: leerlijn.db, read-only videobron en les-bouwstenen aangesloten (Fase 1)`
+- [x] `npx tsc --noEmit` volledig groen.
+- [x] Smoke-script draait foutloos en toont ≥1 echte videotitel.
+- [x] `data/leerlijn.db` is aangemaakt; `grep -ri "app.db\|app-db" lib/ app/ components/` geeft 0 treffers.
+- [x] Commit: `feat: leerlijn.db, read-only videobron en les-bouwstenen aangesloten (Fase 1)`
 
 ---
 

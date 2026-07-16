@@ -1,8 +1,6 @@
 import { Type, type Schema } from "@google/genai";
-import { getAppDb } from "@/lib/app-db";
+import { getLeerlijnDb } from "@/lib/leerlijn-db";
 import { generateId } from "@/lib/auth/crypto";
-import { canExport } from "@/lib/auth/limits";
-import type { UserPlan } from "@/lib/auth/user";
 import { LESSON_GROUPS, SUPPORTED_LESSON_LEERGEBIEDEN, type LessonGroup } from "@/lib/lesson-constants";
 import {
   buildQuestionContext,
@@ -35,11 +33,11 @@ export type LessonWorksheetRef = {
 
 export type Lesson = {
   id: string;
-  userId: string;
   itemId: string;
   itemTitle: string;
   leergebied: string;
   groep: LessonGroup;
+  thema: string | null;
   blocks: LessonBlock[];
   worksheetIds: LessonWorksheetRef[];
   createdAt: string;
@@ -48,11 +46,11 @@ export type Lesson = {
 
 type LessonRow = {
   id: string;
-  user_id: string;
   item_id: string;
   item_title: string;
   leergebied: string;
   groep: string;
+  thema: string | null;
   blocks: string;
   worksheet_ids: string;
   created_at: string;
@@ -62,11 +60,11 @@ type LessonRow = {
 function mapRow(row: LessonRow): Lesson {
   return {
     id: row.id,
-    userId: row.user_id,
     itemId: row.item_id,
     itemTitle: row.item_title,
     leergebied: row.leergebied,
     groep: row.groep as LessonGroup,
+    thema: row.thema,
     blocks: JSON.parse(row.blocks) as LessonBlock[],
     worksheetIds: JSON.parse(row.worksheet_ids) as LessonWorksheetRef[],
     createdAt: row.created_at,
@@ -77,61 +75,61 @@ function mapRow(row: LessonRow): Lesson {
 export type LessonResult = { ok: true; lesson: Lesson } | { ok: false; error: string };
 
 export function createLesson(input: {
-  userId: string;
   itemId: string;
   itemTitle: string;
   leergebied: string;
   groep: LessonGroup;
+  thema?: string | null;
   blocks: LessonBlock[];
   worksheetIds?: LessonWorksheetRef[];
 }): Lesson {
-  const db = getAppDb();
+  const db = getLeerlijnDb();
   const id = generateId();
   db.prepare(
-    `INSERT INTO lessons (id, user_id, item_id, item_title, leergebied, groep, blocks, worksheet_ids, created_at, updated_at)
+    `INSERT INTO lessons (id, item_id, item_title, leergebied, groep, thema, blocks, worksheet_ids, created_at, updated_at)
      VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
   ).run(
     id,
-    input.userId,
     input.itemId,
     input.itemTitle,
     input.leergebied,
     input.groep,
+    input.thema ?? null,
     JSON.stringify(input.blocks),
     JSON.stringify(input.worksheetIds ?? []),
   );
-  return getLesson(id, input.userId)!;
+  return getLesson(id)!;
 }
 
-export function listLessons(userId: string): Lesson[] {
-  const db = getAppDb();
+export function listLessons(): Lesson[] {
+  const db = getLeerlijnDb();
   const rows = db
-    .prepare(`SELECT * FROM lessons WHERE user_id = ? ORDER BY updated_at DESC`)
-    .all(userId) as LessonRow[];
+    .prepare(`SELECT * FROM lessons ORDER BY updated_at DESC`)
+    .all() as LessonRow[];
   return rows.map(mapRow);
 }
 
-export function getLesson(id: string, userId: string): Lesson | null {
-  const db = getAppDb();
+export function getLesson(id: string): Lesson | null {
+  const db = getLeerlijnDb();
   const row = db
-    .prepare(`SELECT * FROM lessons WHERE id = ? AND user_id = ?`)
-    .get(id, userId) as LessonRow | undefined;
+    .prepare(`SELECT * FROM lessons WHERE id = ?`)
+    .get(id) as LessonRow | undefined;
   return row ? mapRow(row) : null;
 }
 
-export function updateLessonBlocks(id: string, userId: string, blocks: LessonBlock[]): LessonResult {
-  const existing = getLesson(id, userId);
+export function updateLessonBlocks(id: string, blocks: LessonBlock[]): LessonResult {
+  const existing = getLesson(id);
   if (!existing) return { ok: false, error: "Les niet gevonden." };
-  const db = getAppDb();
+  const db = getLeerlijnDb();
   db.prepare(
-    `UPDATE lessons SET blocks = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?`,
-  ).run(JSON.stringify(blocks), id, userId);
-  return { ok: true, lesson: getLesson(id, userId)! };
+    `UPDATE lessons SET blocks = ?, updated_at = datetime('now') WHERE id = ?`,
+  ).run(JSON.stringify(blocks), id);
+  return { ok: true, lesson: getLesson(id)! };
 }
 
-export function deleteLesson(id: string, userId: string): { ok: boolean } {
-  const db = getAppDb();
-  const info = db.prepare(`DELETE FROM lessons WHERE id = ? AND user_id = ?`).run(id, userId);
+export function deleteLesson(id: string): { ok: boolean } {
+  const db = getLeerlijnDb();
+  const info = db.prepare(`DELETE FROM lessons WHERE id = ?`).run(id);
   return { ok: info.changes > 0 };
 }
 
@@ -200,14 +198,8 @@ Formuleer het lesdoel voor deze les.`;
  * bestaande multi-niveau-werkbladknop), en een afsluitvraag.
  */
 export async function generateLesson(
-  userId: string,
-  plan: UserPlan,
-  input: { itemId: string; leergebied: string; groep: LessonGroup },
+  input: { itemId: string; leergebied: string; groep: LessonGroup; thema?: string | null },
 ): Promise<LessonResult> {
-  if (!canExport(plan)) {
-    return { ok: false, error: "Lessen maken is onderdeel van het paid-plan." };
-  }
-
   const built = buildQuestionContext(input.itemId, "gemiddeld", undefined, undefined, undefined, undefined);
   if (!built.ok) return built;
   const context = built.context;
@@ -251,7 +243,7 @@ export async function generateLesson(
   ];
   const worksheetIds: LessonWorksheetRef[] = [];
   for (const { niveau, difficulty } of niveaus) {
-    const result = await generateWorksheet(userId, plan, {
+    const result = await generateWorksheet({
       itemId: input.itemId,
       openCount: 3,
       mcCount: 3,
@@ -272,11 +264,11 @@ export async function generateLesson(
   ];
 
   const lesson = createLesson({
-    userId,
     itemId: input.itemId,
     itemTitle: context.title,
     leergebied: input.leergebied,
     groep: input.groep,
+    thema: input.thema ?? null,
     blocks,
     worksheetIds,
   });

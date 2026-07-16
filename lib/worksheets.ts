@@ -1,11 +1,7 @@
 import { GoogleGenAI, Type, type Schema } from "@google/genai";
-import { getAppDb } from "@/lib/app-db";
+import { getLeerlijnDb } from "@/lib/leerlijn-db";
 import { getDb } from "@/lib/db";
 import { generateId } from "@/lib/auth/crypto";
-import { canExport } from "@/lib/auth/limits";
-import type { UserPlan } from "@/lib/auth/user";
-import { reserveCredits, refundCredits } from "@/lib/worksheet-credits";
-import { reserveFreeTrialWorksheet, refundFreeTrialWorksheet } from "@/lib/worksheet-trial";
 import { MAX_QUESTIONS } from "@/lib/worksheet-limits";
 
 // Cloud-API i.p.v. lokale Ollama: kost een fractie van een cent per werkblad
@@ -49,7 +45,6 @@ export type WorksheetConfig = {
 
 export type Worksheet = {
   id: string;
-  userId: string;
   itemId: string;
   itemTitle: string;
   config: WorksheetConfig;
@@ -60,7 +55,6 @@ export type Worksheet = {
 
 type WorksheetRow = {
   id: string;
-  user_id: string;
   item_id: string;
   item_title: string;
   config: string;
@@ -72,7 +66,6 @@ type WorksheetRow = {
 function mapRow(row: WorksheetRow): Worksheet {
   return {
     id: row.id,
-    userId: row.user_id,
     itemId: row.item_id,
     itemTitle: row.item_title,
     config: JSON.parse(row.config) as WorksheetConfig,
@@ -359,8 +352,6 @@ export function buildQuestionContext(
 }
 
 export async function generateWorksheet(
-  userId: string,
-  plan: UserPlan,
   input: {
     itemId: string;
     openCount: number;
@@ -377,9 +368,6 @@ export async function generateWorksheet(
     groupOverride?: string;
   },
 ): Promise<WorksheetResult> {
-  // Paid: normale credits-flow. Free: geen harde blokkade hier — de
-  // eenmalige-proefreservering hieronder bepaalt of dit account nog mag.
-  const isFreeTrial = !canExport(plan);
   const requestedCount = input.openCount + input.mcCount;
   if (requestedCount < 1 || requestedCount > 20) {
     return { ok: false, error: "Kies tussen 1 en 20 vragen in totaal." };
@@ -403,25 +391,6 @@ export async function generateWorksheet(
   if (!built.ok) return built;
   const context = built.context;
 
-  // Reserveren vóór de (trage, dure) AI-call — atomisch, zodat twee
-  // gelijktijdige verzoeken de limiet (of de eenmalige gratis proef) niet
-  // samen kunnen overschrijden. Bij een mislukking/tekort wordt hieronder
-  // teruggegeven.
-  if (isFreeTrial) {
-    const reservation = reserveFreeTrialWorksheet(userId);
-    if (!reservation.ok) {
-      return { ok: false, error: reservation.error };
-    }
-  } else {
-    const reservation = reserveCredits(userId, plan, requestedCount);
-    if (!reservation.ok) {
-      return {
-        ok: false,
-        error: `Niet genoeg vragen-credits over deze maand (${reservation.used}/${reservation.limit} gebruikt, ${requestedCount} nodig).`,
-      };
-    }
-  }
-
   // Bewust NA elkaar (niet Promise.all): bij een kort transcript trekken open
   // en meerkeuzevragen anders parallel uit dezelfde paar feiten, wat bijna-
   // identieke vragen oplevert (bv. dezelfde vraag als open én als meerkeuze).
@@ -440,16 +409,11 @@ export async function generateWorksheet(
       : [];
 
   if (openQuestions === null || mcQuestions === null) {
-    if (isFreeTrial) refundFreeTrialWorksheet(userId); else refundCredits(userId, requestedCount);
     return { ok: false, error: "AI kon geen geldig werkblad genereren. Probeer het opnieuw." };
   }
   const questions = [...openQuestions, ...mcQuestions];
   if (questions.length === 0) {
-    if (isFreeTrial) refundFreeTrialWorksheet(userId); else refundCredits(userId, requestedCount);
     return { ok: false, error: "AI kon geen geldig werkblad genereren. Probeer het opnieuw." };
-  }
-  if (questions.length < requestedCount && !isFreeTrial) {
-    refundCredits(userId, requestedCount - questions.length);
   }
   const sortedQuestions = sortByTimestamp(questions);
   if (openQuestions.length !== input.openCount || mcQuestions.length !== input.mcCount) {
@@ -459,7 +423,7 @@ export async function generateWorksheet(
     );
   }
 
-  const db = getAppDb();
+  const db = getLeerlijnDb();
   const id = generateId();
   const config: WorksheetConfig = {
     openCount: input.openCount,
@@ -472,55 +436,48 @@ export async function generateWorksheet(
   };
   const itemTitle = input.titleSuffix ? `${context.title} (${input.titleSuffix})` : context.title;
   db.prepare(
-    `INSERT INTO worksheets (id, user_id, item_id, item_title, config, questions, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
-  ).run(id, userId, input.itemId, itemTitle, JSON.stringify(config), JSON.stringify(sortedQuestions));
-  // Credits al bijgewerkt via reserveCredits()/refundCredits() hierboven.
+    `INSERT INTO worksheets (id, item_id, item_title, config, questions, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))`,
+  ).run(id, input.itemId, itemTitle, JSON.stringify(config), JSON.stringify(sortedQuestions));
 
-  return { ok: true, worksheet: getWorksheet(id, userId)! as Worksheet };
+  return { ok: true, worksheet: getWorksheet(id)! as Worksheet };
 }
 
-export function listWorksheets(userId: string): Worksheet[] {
-  const db = getAppDb();
+export function listWorksheets(): Worksheet[] {
+  const db = getLeerlijnDb();
   const rows = db
-    .prepare(`SELECT * FROM worksheets WHERE user_id = ? ORDER BY updated_at DESC`)
-    .all(userId) as WorksheetRow[];
+    .prepare(`SELECT * FROM worksheets ORDER BY updated_at DESC`)
+    .all() as WorksheetRow[];
   return rows.map(mapRow);
 }
 
-export function getWorksheet(id: string, userId: string): Worksheet | null {
-  const db = getAppDb();
+export function getWorksheet(id: string): Worksheet | null {
+  const db = getLeerlijnDb();
   const row = db
-    .prepare(`SELECT * FROM worksheets WHERE id = ? AND user_id = ?`)
-    .get(id, userId) as WorksheetRow | undefined;
+    .prepare(`SELECT * FROM worksheets WHERE id = ?`)
+    .get(id) as WorksheetRow | undefined;
   return row ? mapRow(row) : null;
 }
 
 export function updateWorksheet(
   id: string,
-  userId: string,
   questions: WorksheetQuestion[],
 ): WorksheetResult {
-  const existing = getWorksheet(id, userId);
+  const existing = getWorksheet(id);
   if (!existing) return { ok: false, error: "Werkblad niet gevonden." };
-  const db = getAppDb();
+  const db = getLeerlijnDb();
   db.prepare(
-    `UPDATE worksheets SET questions = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?`,
-  ).run(JSON.stringify(sortByTimestamp(questions)), id, userId);
-  return { ok: true, worksheet: getWorksheet(id, userId)! };
+    `UPDATE worksheets SET questions = ?, updated_at = datetime('now') WHERE id = ?`,
+  ).run(JSON.stringify(sortByTimestamp(questions)), id);
+  return { ok: true, worksheet: getWorksheet(id)! };
 }
 
 /** Genereert alleen de vraag op `questionIndex` opnieuw, laat de rest van het werkblad staan. */
 export async function regenerateQuestion(
-  userId: string,
-  plan: UserPlan,
   worksheetId: string,
   questionIndex: number,
 ): Promise<WorksheetResult> {
-  if (!canExport(plan)) {
-    return { ok: false, error: "Werkbladen zijn onderdeel van het paid-plan." };
-  }
-  const worksheet = getWorksheet(worksheetId, userId);
+  const worksheet = getWorksheet(worksheetId);
   if (!worksheet) {
     return { ok: false, error: "Werkblad niet gevonden." };
   }
@@ -539,14 +496,6 @@ export async function regenerateQuestion(
   );
   if (!built.ok) return built;
 
-  const reservation = reserveCredits(userId, plan, 1);
-  if (!reservation.ok) {
-    return {
-      ok: false,
-      error: `Je vragen-credits voor deze maand zijn op (${reservation.used}/${reservation.limit}).`,
-    };
-  }
-
   const avoidQuestions = worksheet.questions
     .filter((_, i) => i !== questionIndex)
     .map((q) => q.question);
@@ -554,18 +503,17 @@ export async function regenerateQuestion(
   const batch = await generateQuestionBatch(existing.type, 1, built.context, avoidQuestions);
   const newQuestion = batch?.[0];
   if (!newQuestion) {
-    refundCredits(userId, 1);
     return { ok: false, error: "AI kon geen nieuwe vraag genereren. Probeer het opnieuw." };
   }
 
   const questions = sortByTimestamp(
     worksheet.questions.map((q, i) => (i === questionIndex ? newQuestion : q)),
   );
-  const db = getAppDb();
+  const db = getLeerlijnDb();
   db.prepare(
-    `UPDATE worksheets SET questions = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?`,
-  ).run(JSON.stringify(questions), worksheetId, userId);
-  return { ok: true, worksheet: getWorksheet(worksheetId, userId)! };
+    `UPDATE worksheets SET questions = ?, updated_at = datetime('now') WHERE id = ?`,
+  ).run(JSON.stringify(questions), worksheetId);
+  return { ok: true, worksheet: getWorksheet(worksheetId)! };
 }
 
 /**
@@ -575,15 +523,10 @@ export async function regenerateQuestion(
  * "tussenin" te plaatsen.
  */
 export async function addQuestion(
-  userId: string,
-  plan: UserPlan,
   worksheetId: string,
   type: "open" | "multiple_choice",
 ): Promise<WorksheetResult> {
-  if (!canExport(plan)) {
-    return { ok: false, error: "Werkbladen zijn onderdeel van het paid-plan." };
-  }
-  const worksheet = getWorksheet(worksheetId, userId);
+  const worksheet = getWorksheet(worksheetId);
   if (!worksheet) {
     return { ok: false, error: "Werkblad niet gevonden." };
   }
@@ -601,32 +544,23 @@ export async function addQuestion(
   );
   if (!built.ok) return built;
 
-  const reservation = reserveCredits(userId, plan, 1);
-  if (!reservation.ok) {
-    return {
-      ok: false,
-      error: `Je vragen-credits voor deze maand zijn op (${reservation.used}/${reservation.limit}).`,
-    };
-  }
-
   const avoidQuestions = worksheet.questions.map((q) => q.question);
   const batch = await generateQuestionBatch(type, 1, built.context, avoidQuestions);
   const newQuestion = batch?.[0];
   if (!newQuestion) {
-    refundCredits(userId, 1);
     return { ok: false, error: "AI kon geen nieuwe vraag genereren. Probeer het opnieuw." };
   }
 
   const questions = sortByTimestamp([...worksheet.questions, newQuestion]);
-  const db = getAppDb();
+  const db = getLeerlijnDb();
   db.prepare(
-    `UPDATE worksheets SET questions = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?`,
-  ).run(JSON.stringify(questions), worksheetId, userId);
-  return { ok: true, worksheet: getWorksheet(worksheetId, userId)! };
+    `UPDATE worksheets SET questions = ?, updated_at = datetime('now') WHERE id = ?`,
+  ).run(JSON.stringify(questions), worksheetId);
+  return { ok: true, worksheet: getWorksheet(worksheetId)! };
 }
 
-export function deleteWorksheet(id: string, userId: string): { ok: boolean } {
-  const db = getAppDb();
-  const info = db.prepare(`DELETE FROM worksheets WHERE id = ? AND user_id = ?`).run(id, userId);
+export function deleteWorksheet(id: string): { ok: boolean } {
+  const db = getLeerlijnDb();
+  const info = db.prepare(`DELETE FROM worksheets WHERE id = ?`).run(id);
   return { ok: info.changes > 0 };
 }

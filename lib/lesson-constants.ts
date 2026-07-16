@@ -1,5 +1,5 @@
 // Los bestand (niet in lib/lessons.ts): dat bestand bevat ook server-only
-// DB-code (better-sqlite3 via lib/app-db.ts) -- clientcomponenten zoals
+// DB-code (better-sqlite3 via de database-laag) -- clientcomponenten zoals
 // PlayerModal.tsx mogen deze constanten importeren zonder die serverbundel
 // mee te slepen.
 import { PO_GROUP_LABELS } from "@/lib/groups";
