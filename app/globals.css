@@ -1,0 +1,168 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --surface: 250 248 244;
+  --surface-card: 255 255 255;
+  --line: 240 240 240;
+  --ink: 18 18 18;
+  --ink-muted: 95 99 104;
+  /* Standaard VO (Tech-Ocean) */
+  --accent: 26 115 232;
+  --accent-soft: 232 240 254;
+  --accent-border: 210 227 252;
+  --accent-ink: 26 115 232;
+
+  /* shadcn / Acme Hero */
+  --background: 0 0% 98%;
+  --foreground: 0 0% 7%;
+  --card: 0 0% 100%;
+  --card-foreground: 0 0% 7%;
+  --primary: 217 91% 48%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 40 8% 92%;
+  --secondary-foreground: 0 0% 7%;
+  --muted: 40 8% 92%;
+  --muted-foreground: 220 3% 40%;
+  --destructive: 0 84% 60%;
+  --destructive-foreground: 0 0% 100%;
+  --border: 40 7% 90%;
+  --input: 40 7% 90%;
+  --ring: 214 82% 51%;
+  --radius: 0.75rem;
+}
+
+[data-level="po"] {
+  --accent: 19 115 51;
+  --accent-soft: 230 244 234;
+  --accent-border: 206 234 214;
+  --accent-ink: 19 115 51;
+}
+
+[data-level="vo"] {
+  --accent: 26 115 232;
+  --accent-soft: 232 240 254;
+  --accent-border: 210 227 252;
+  --accent-ink: 26 115 232;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-surface font-sans text-ink antialiased;
+    min-height: 100dvh;
+  }
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+  ::selection {
+    background: rgb(var(--accent) / 0.15);
+  }
+}
+
+@layer components {
+  .brand-split-top {
+    height: 6px;
+    background: linear-gradient(90deg, #137333, #1a73e8);
+  }
+
+  .hero-search-box {
+    @apply rounded-[20px] border border-border bg-background p-6 shadow-[0_4px_24px_rgb(0_0_0/0.08)];
+  }
+
+  .level-pick-card {
+    @apply flex flex-1 max-w-[200px] cursor-pointer flex-col items-center rounded-2xl border-[3px] px-4 py-5 text-center transition;
+  }
+  .level-pick-card-po {
+    @apply flex flex-1 max-w-[200px] cursor-pointer flex-col items-center rounded-2xl border-[3px] border-po-text bg-po-bg px-4 py-5 text-center transition;
+  }
+  .level-pick-card-vo {
+    @apply flex flex-1 max-w-[200px] cursor-pointer flex-col items-center rounded-2xl border-[3px] border-vo-text bg-vo-bg px-4 py-5 text-center transition;
+  }
+  .level-pick-card-po.is-selected {
+    @apply ring-2 ring-po-text ring-offset-2;
+  }
+  .level-pick-card-vo.is-selected {
+    @apply ring-2 ring-vo-text ring-offset-2;
+  }
+
+  .hero-grid {
+    background-image:
+      linear-gradient(to right, rgb(var(--line) / 0.65) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--line) / 0.65) 1px, transparent 1px);
+    background-size: 3rem 3rem;
+  }
+
+  .hero-glow {
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -20%, rgb(var(--accent) / 0.08), transparent),
+      radial-gradient(ellipse 60% 40% at 80% 0%, rgb(var(--accent) / 0.05), transparent);
+  }
+
+  /* Acme Hero — gedeelde kaartstijl (header, footer, panels) */
+  .acme-panel {
+    @apply rounded-xl border border-border bg-background shadow-[0_4px_24px_rgb(0_0_0/0.06)];
+  }
+
+  .input {
+    @apply w-full rounded-xl border border-input bg-background px-3.5 py-2.5 text-sm text-foreground outline-none transition
+      placeholder:text-muted-foreground/60 focus:border-accent focus:ring-2 focus:ring-accent/15;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2 text-sm font-medium transition
+      disabled:cursor-not-allowed disabled:opacity-40;
+  }
+  .btn-primary {
+    @apply btn bg-vo-text font-display font-semibold text-white hover:bg-vo-text/90;
+  }
+  .btn-ghost {
+    @apply btn border border-border bg-background text-foreground shadow-sm hover:bg-secondary;
+  }
+
+  .card {
+    @apply rounded-xl border border-border bg-background shadow-lg transition hover:shadow-xl;
+  }
+
+  .chip {
+    @apply rounded-full border border-border bg-background px-3 py-1.5 text-sm text-muted-foreground transition
+      hover:border-accent-border hover:bg-accent-soft hover:text-accent-ink;
+  }
+
+  .pill {
+    @apply inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-medium transition;
+  }
+  .pill-off {
+    @apply border-border bg-background text-muted-foreground hover:border-accent-border hover:text-foreground;
+  }
+  .pill-on {
+    @apply border-accent bg-accent text-white;
+  }
+
+  .tag {
+    @apply inline-flex items-center gap-1 rounded-md border border-border bg-secondary/60 px-2.5 py-1 text-xs font-medium text-muted-foreground;
+  }
+
+  .level-po {
+    @apply border-po-border bg-po-bg text-po-text;
+  }
+  .level-vo {
+    @apply border-vo-border bg-vo-bg text-vo-text;
+  }
+}
+
+::-webkit-scrollbar {
+  width: 11px;
+  height: 11px;
+}
+::-webkit-scrollbar-thumb {
+  background: rgb(var(--line) / 0.9);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
